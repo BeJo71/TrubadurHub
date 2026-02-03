@@ -1,0 +1,96 @@
+﻿@page "/calendar"
+@inject Application.Interfaces.IGigRepository Gigs
+
+
+
+<div class="calendar-page">
+    <header class="calendar-header">
+        <div>
+            <h1 class="calendar-title">Kalender</h1>
+            <p class="calendar-subtitle">Kommande spelningar och events</p>
+        </div>
+
+        <a class="btn btn-primary calendar-cta" href="/book">
+            Skicka bokningsförfrågan
+        </a>
+    </header>
+
+    @if (items is null)
+    {
+        <div class="calendar-empty">
+            <div class="calendar-spinner" aria-hidden="true"></div>
+            <p class="mb-0">Laddar...</p>
+        </div>
+    }
+    else if (items.Count == 0)
+    {
+        <div class="calendar-empty">
+            <div class="calendar-empty-icon" aria-hidden="true">🎸</div>
+            <p class="mb-1 fw-semibold">Inga kommande spelningar just nu.</p>
+            <p class="mb-0 text-muted">Vill du boka? Skicka en förfrågan så hör jag av mig.</p>
+
+            <a class="btn btn-outline-primary mt-3" href="/book">
+                Skicka bokningsförfrågan
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="calendar-list">
+            @foreach (var g in items)
+            {
+                <article class="calendar-gig card">
+                    <div class="calendar-gig-body">
+                        <div class="calendar-gig-left">
+                            <div class="calendar-date">
+                                <span class="calendar-date-label">Datum</span>
+                                <span class="calendar-date-value">@ToLocal(g.DateUtc)</span>
+                            </div>
+
+                            <div class="calendar-venue">
+                                <div class="calendar-venue-name">@g.Venue</div>
+                                <div class="calendar-venue-city">@g.City</div>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(g.Description))
+                            {
+                                <p class="calendar-desc">@g.Description</p>
+                            }
+                        </div>
+
+                        <div class="calendar-gig-right">
+                            <a class="btn btn-sm btn-outline-primary calendar-map"
+                               href="@GoogleMapsUrl(g)"
+                               target="_blank" rel="noopener">
+                                Öppna i Google Maps
+                            </a>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Domain.Gig>? items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var list = await Gigs.GetUpcomingAsync(DateTime.UtcNow, CancellationToken.None);
+        items = list.OrderBy(x => x.DateUtc).ToList();
+    }
+
+    private static string ToLocal(DateTime utc)
+        => utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+    private static string GoogleMapsUrl(Domain.Gig g)
+    {
+        var q = string.Join(", ",
+            new[] { g.Venue, g.Address, g.City }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        return "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(q);
+    }
+}
+

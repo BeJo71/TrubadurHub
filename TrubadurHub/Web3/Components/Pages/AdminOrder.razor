@@ -1,0 +1,56 @@
+﻿@page "/admin/orders"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject Application.Interfaces.IOrderRepository Orders
+
+<h3>Admin – Beställningar</h3>
+
+@if (items is null)
+{
+    <p>Laddar...</p>
+}
+else if (items.Count == 0)
+{
+    <p>Inga beställningar än.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Datum</th>
+                <th>Kund</th>
+                <th>Email</th>
+                <th class="text-end">Total</th>
+                <th class="text-end">Rader</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var o in items)
+            {
+                <tr>
+                    <td>@o.Id</td>
+                    <td>@o.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@o.CustomerName</td>
+                    <td class="text-muted">@o.CustomerEmail</td>
+                    <td class="text-end">@o.Total.ToString("C")</td>
+                    <td class="text-end">@o.Items.Count</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="@($"/admin/orders/{o.Id}")">Detaljer</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Domain.Models.Order>? items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        items = (await Orders.ListAsync(CancellationToken.None)).ToList();
+    }
+}
+

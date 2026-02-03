@@ -1,0 +1,286 @@
+﻿@page "/admin/products"
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Net.Http.Headers
+@using System.Net.Http.Json
+@inject HttpClient Http
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject Application.Interfaces.IProductRepository Products
+@inject IWebHostEnvironment Env
+
+<h3>Admin – Produkter</h3>
+
+@if (items is null)
+{
+    <p>Laddar...</p>
+}
+else
+{
+    <div class="row">
+        <div class="col-md-7">
+            <table class="table table-striped">
+                <thead>
+                    <tr><th>Namn</th><th>Pris</th><th>Lager</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in items)
+                    {
+                        <tr>
+                            <td>@p.Name</td>
+                            <td>@p.Price:C</td>
+                            <td>@p.Stock</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => Edit(p)">Redigera</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(p.Id)">Radera</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="col-md-5">
+            <h5>@(model.Id is null ? "Ny produkt" : $"Redigera #{model.Id}")</h5>
+            <EditForm Model="model" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <div class="mb-2">
+                    <label>Namn</label>
+                    <InputText class="form-control"
+                               @bind-Value="model.Name"
+                               @onblur="GenerateSlugFromName" />
+                </div>
+
+                <div class="mb-2">
+                    <label>Slug</label>
+                    <InputText class="form-control" @bind-Value="model.Slug" />
+                    <small class="text-muted">URL-vänligt id, t.ex. tshirt-svart</small>
+                </div>
+
+                <div class="mb-2">
+                    <label>Beskrivning</label>
+                    <InputTextArea class="form-control" @bind-Value="model.Description" />
+                </div>
+                <div class="mb-2">
+                    <label>Pris</label>
+                    <InputNumber class="form-control" @bind-Value="model.Price" />
+                </div>
+                <div class="mb-2">
+                    <label>Lager</label>
+                    <InputNumber class="form-control" @bind-Value="model.Stock" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Bild (upload)</label>
+                    <InputFile OnChange="OnProductImageSelected" />
+                    <small class="text-muted d-block">Tillåtet: .jpg/.png/.webp</small>
+
+                    @if (!string.IsNullOrWhiteSpace(model.ImageUrl))
+                    {
+                        <div class="mt-2">
+                            <img src="@model.ImageUrl" style="max-width: 220px; height: auto;" />
+                        </div>
+                    }
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-success" type="submit">Spara</button>
+                
+                </div>
+            </EditForm>
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <p class="text-danger mt-2">@error</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<ProductDto>? items;
+    private UpsertDto model = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        var list = await Products.ListAsync(CancellationToken.None);
+        items = list.Select(p => new ProductDto
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Slug = p.Slug,
+            Description = p.Description,
+            Price = p.Price,
+            Stock = p.Stock,
+            ImageUrl = p.ImageUrl
+        }).ToList();
+    }
+
+    private void Edit(ProductDto p)
+    {
+        model = new UpsertDto
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Slug = p.Slug,
+            Description = p.Description ?? "",
+            Price = p.Price,
+            Stock = p.Stock,
+            ImageUrl = p.ImageUrl
+        };
+        error = null;
+    }
+
+    private void New()
+    {
+        model = new UpsertDto();
+        error = null;
+    }
+
+    private async Task Save()
+    {
+        error = null;
+
+        try
+        {
+            if (model.Id is null)
+            {
+                var p = new Domain.Models.Product(
+                    model.Name, model.Slug, model.Price, model.Stock, model.ImageUrl, model.Description);
+
+                await Products.AddAsync(p, CancellationToken.None);
+            }
+            else
+            {
+                var p = await Products.GetByIdAsync(model.Id.Value, CancellationToken.None);
+                if (p is null)
+                {
+                    error = $"Hittar inte produkt med id {model.Id}";
+                    return;
+                }
+
+                p.Update(model.Name, model.Description, model.Price, model.Stock, model.ImageUrl);
+                await Products.UpdateAsync(p, CancellationToken.None);
+            }
+
+            await Reload();
+            New();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task OnProductImageSelected(InputFileChangeEventArgs e)
+    {
+        error = null;
+
+        try
+        {
+            var file = e.File;
+            if (file is null) return;
+
+            var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+            var allowed = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            if (!allowed.Contains(ext))
+            {
+                error = "Otillåten filtyp. Tillåtet: .jpg/.png/.webp";
+                return;
+            }
+
+            var dir = Path.Combine(Env.WebRootPath, "uploads");
+            Directory.CreateDirectory(dir);
+
+            var fileName = $"{Guid.NewGuid():N}{ext}";
+            var path = Path.Combine(dir, fileName);
+
+            await using var stream = file.OpenReadStream(maxAllowedSize: 10_000_000);
+            await using var fs = File.Create(path);
+            await stream.CopyToAsync(fs);
+
+            model.ImageUrl = $"/uploads/{fileName}";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private sealed class UploadResult
+    {
+        public string Url { get; set; } = "";
+    }
+
+    private void GenerateSlugFromName()
+    {
+        if (string.IsNullOrWhiteSpace(model.Slug) && !string.IsNullOrWhiteSpace(model.Name))
+            model.Slug = Slugify(model.Name);
+    }
+
+    private static string Slugify(string s)
+    {
+        s = s.Trim().ToLowerInvariant();
+
+        // byt ut åäö
+        s = s.Replace("å", "a").Replace("ä", "a").Replace("ö", "o");
+
+        // ersätt allt icke [a-z0-9] med '-'
+        var sb = new System.Text.StringBuilder();
+        bool dash = false;
+        foreach (var ch in s)
+        {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+            {
+                sb.Append(ch);
+                dash = false;
+            }
+            else if (!dash)
+            {
+                sb.Append('-');
+                dash = true;
+            }
+        }
+
+        return sb.ToString().Trim('-');
+    }
+
+    private async Task Delete(int id)
+    {
+        error = null;
+        try
+        {
+            await Products.DeleteAsync(id, CancellationToken.None);
+            await Reload();
+            New();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+
+    public sealed class ProductDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Slug { get; set; } = "";
+        public string? Description { get; set; }
+        public decimal Price { get; set; }
+        public int Stock { get; set; }
+        public string? ImageUrl { get; set; }
+    }
+
+    public sealed class UpsertDto
+    {
+        public int? Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Slug { get; set; } = "";
+        public string Description { get; set; } = "";
+        public decimal Price { get; set; }
+        public int Stock { get; set; }
+        public string? ImageUrl { get; set; }
+    }
+}

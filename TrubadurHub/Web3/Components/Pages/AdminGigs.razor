@@ -1,0 +1,217 @@
+﻿@page "/admin/gigs"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject Application.Interfaces.IGigRepository Gigs
+
+<h3>Admin – Gigs</h3>
+
+@if (items is null)
+{
+    <p>Laddar...</p>
+}
+else
+{
+    <div class="row">
+        <div class="col-md-7">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Datum</th>
+                        <th>Venue</th>
+                        <th>Stad</th>
+                        <th>Address</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in items)
+                    {
+                        <tr>
+                            <td>@g.DateUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@g.Venue</td>
+                            <td>@g.City</td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => Edit(g.Id)">Redigera</button>
+                                <button class="btn btn-sm btn-outline-danger ms-2" @onclick="() => Delete(g.Id)">Ta bort</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="col-md-5">
+            <h5>@(model.Id is null ? "Ny spelning" : $"Redigera #{model.Id}")</h5>
+
+            <EditForm Model="model" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+
+                <div class="mb-2">
+                    <label class="form-label">Datum & tid</label>
+                    <InputDate class="form-control" @bind-Value="model.DateLocalDate" />
+                    <InputText class="form-control mt-1" @bind-Value="model.TimeLocal" placeholder="HH:mm (t.ex. 19:30)" />
+                    <small class="text-muted">Sparas som UTC i databasen.</small>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label">Venue</label>
+                    <InputText class="form-control" @bind-Value="model.Venue" />
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label">Stad</label>
+                    <InputText class="form-control" @bind-Value="model.City" />
+                </div> 
+
+                <div class="mb-2">
+                   <label class="form-label">Address (valfritt)</label>
+                   <InputText class="form-control" @bind-Value="model.Address"/>
+
+                     @if (!string.IsNullOrWhiteSpace(model.Venue) || !string.IsNullOrWhiteSpace(model.City) || !string.IsNullOrWhiteSpace(model.Address))
+                       {
+                           <a class="d-inline-block mt-1 small"
+                              href="@GoogleMapsPreviewUrl()"
+                              target="_blank" rel="noopener">
+                               Förhandsvisa i Google Maps
+                            </a>
+                         }
+                    </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Beskrivning</label>
+                    <InputTextArea class="form-control" @bind-Value="model.Description" />
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-success" type="submit">Spara</button>
+                    <button class="btn btn-secondary" type="button" @onclick="New">Ny</button>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(error))
+                {
+                    <div class="text-danger mt-2">@error</div>
+                }
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Domain.Gig>? items;
+    private string? error;
+
+    private GigForm model = new();
+
+    protected override async Task OnInitializedAsync()
+        => await Reload();
+
+    private async Task Reload()
+    {
+        var list = await Gigs.GetUpcomingAsync(DateTime.UtcNow.AddDays(-2), CancellationToken.None);
+        items = list.OrderBy(x => x.DateUtc).ToList();
+    }
+
+    private async Task Save()
+    {
+        error = null;
+
+        if (!TryGetUtc(model.DateLocalDate, model.TimeLocal, out var dateUtc, out var err))
+        {
+            error = err;
+            return;
+        }
+
+        if (model.Id is null)
+        {
+            var gig = new Domain.Gig(dateUtc, model.Venue, model.City, model.Address, model.Description ?? "");
+            await Gigs.AddAsync(gig, CancellationToken.None);
+        }
+        else
+        {
+            var gig = await Gigs.GetByIdAsync(model.Id.Value, CancellationToken.None);
+            if (gig is null)
+            {
+                error = "Hittade inte giget längre.";
+                return;
+            }
+
+
+            gig.Update(dateUtc, model.Venue, model.City, model.Address, model.Description ?? "");
+            await Gigs.UpdateAsync(gig, CancellationToken.None);
+        }
+
+        model = new GigForm();
+        await Reload();
+    }
+
+    private async Task Edit(int id)
+    {
+        error = null;
+
+        var gig = await Gigs.GetByIdAsync(id, CancellationToken.None);
+        if (gig is null) return;
+
+        var local = gig.DateUtc.ToLocalTime();
+        model = new GigForm
+        {
+            Id = gig.Id,
+            DateLocalDate = local.Date,
+            TimeLocal = local.ToString("HH:mm"),
+            Venue = gig.Venue,
+            City = gig.City,
+            Address = gig.Address,
+            Description = gig.Description
+
+        };
+    }
+
+    private async Task Delete(int id)
+    {
+        error = null;
+        await Gigs.DeleteAsync(id, CancellationToken.None);
+        await Reload();
+    }
+
+    private void New()
+    {
+        error = null;
+        model = new GigForm();
+    }
+
+    private static bool TryGetUtc(DateTime date, string? hhmm, out DateTime utc, out string? error)
+    {
+        error = null;
+        utc = default;
+
+        hhmm ??= "19:00";
+        if (!TimeOnly.TryParse(hhmm, out var t))
+        {
+            error = "Ogiltig tid. Använd HH:mm, t.ex. 19:30.";
+            return false;
+        }
+
+        var local = new DateTime(date.Year, date.Month, date.Day, t.Hour, t.Minute, 0, DateTimeKind.Local);
+        utc = local.ToUniversalTime();
+        return true;
+    }
+
+    private sealed class GigForm
+    {
+        public int? Id { get; set; }
+        public DateTime DateLocalDate { get; set; } = DateTime.Today;
+        public string TimeLocal { get; set; } = "19:00";
+        public string Venue { get; set; } = "";
+        public string City { get; set; } = "";
+        public string Address { get; set; } = "";
+        public string? Description { get; set; }
+    }
+
+    private string GoogleMapsPreviewUrl()
+    {
+        var q = string.Join(", ",
+            new[] { model.Venue, model.Address, model.City }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        return "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(q);
+    }
+
+}
+    

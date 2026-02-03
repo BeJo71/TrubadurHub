@@ -1,0 +1,52 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.Components.Routing
+
+<PageTitle>Hem</PageTitle>
+
+<section class="home-hero">
+    <div class="home-hero-inner">
+        <p class="home-kicker">Live · Akustiskt · Event</p>
+        <h1 class="home-title">TrubadurHub</h1>
+        <p class="home-lead">
+            Trubadur för bröllop, pubkvällar och företagsevent.
+            Kika på kommande spelningar eller skicka en bokningsförfrågan.
+        </p>
+
+        <div class="home-actions">
+            <a class="btn btn-primary" href="/book">Boka mig</a>
+            <a class="btn btn-outline-primary" href="/calendar">Se kalendern</a>
+        </div>
+
+        <div class="home-quick">
+            <a class="home-chip" href="/news">Nyheter</a>
+            <a class="home-chip" href="/follow">Följ oss</a>
+            <a class="home-chip" href="/shop">Shop</a>
+        </div>
+    </div>
+</section>
+
+<section class="home-grid container">
+    <div class="card home-card">
+        <h3 class="mb-2">🎤 För spelningar & event</h3>
+        <p class="text-muted mb-3">
+            Letar du stämning till kvällen? Jag spelar allt från visor till pop/rock och tar önskemål.
+        </p>
+        <a class="btn btn-sm btn-outline-primary" href="/book">Skicka bokningsförfrågan</a>
+    </div>
+
+    <div class="card home-card">
+        <h3 class="mb-2">📅 Kommande datum</h3>
+        <p class="text-muted mb-3">
+            Se när jag spelar nästa gång, var det är och få vägbeskrivning direkt.
+        </p>
+        <a class="btn btn-sm btn-outline-primary" href="/calendar">Öppna kalender</a>
+    </div>
+
+    <div class="card home-card">
+        <h3 class="mb-2">🛒 Shoppen</h3>
+        <p class="text-muted mb-3">
+            Merch, presentkort eller annat kul (om du vill stötta).
+        </p>
+        <a class="btn btn-sm btn-outline-primary" href="/shop">Till shoppen</a>
+    </div>
+</section>

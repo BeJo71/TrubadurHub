@@ -1,0 +1,99 @@
+﻿@page "/book"
+@using System.Net.Http.Json
+@inject HttpClient Http
+
+<h3>Bokningsförfrågan</h3>
+
+@if (!string.IsNullOrWhiteSpace(success))
+{
+    <div class="alert alert-success">@success</div>
+}
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<EditForm Model="model" OnValidSubmit="Submit">
+    <DataAnnotationsValidator />
+
+    <div class="mb-2">
+        <label class="form-label" for="name">Namn</label>
+        <InputText id="name" class="form-control" @bind-Value="model.ContactName" />
+    </div>
+
+    <div class="mb-2">
+        <label class="form-label" for="email">Email</label>
+        <InputText id="email" class="form-control" @bind-Value="model.Email" />
+    </div>
+
+    <div class="mb-2">
+        <label class="form-label" for="date">Önskat datum</label>
+        <InputDate id="date" class="form-control" @bind-Value="model.RequestedDate" />
+        <small class="text-muted">Tid kan du skriva i meddelandet (t.ex. 19:30).</small>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label" for="msg">Meddelande</label>
+        <InputTextArea id="msg" class="form-control" @bind-Value="model.Message" />
+        <small class="text-muted">Glöm inte lämna kontaktuppgifter i meddelandet!</small>
+    </div>
+
+    <button class="btn btn-primary" type="submit" disabled="@isBusy">
+        Skicka
+    </button>
+</EditForm>
+
+@code {
+    private bool isBusy;
+    private string? error;
+    private string? success;
+
+    private FormModel model = new();
+
+    private async Task Submit()
+    {
+        error = null;
+        success = null;
+        isBusy = true;
+
+        try
+        {
+            // Vi skickar "lokalt datum" (kl 00:00). Controller konverterar Local -> UTC.
+            var resp = await Http.PostAsJsonAsync("/api/bookings", new
+            {
+                contactName = model.ContactName,
+                email = model.Email,
+                message = model.Message,
+                requestedDateLocal = model.RequestedDate
+            });
+
+            if (resp.IsSuccessStatusCode)
+            {
+                success = "Tack! Din förfrågan är skickad.";
+                model = new();
+            }
+            else
+            {
+                var txt = await resp.Content.ReadAsStringAsync();
+                error = $"Kunde inte skicka. ({(int)resp.StatusCode}) {txt}";
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private sealed class FormModel
+    {
+        public string ContactName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public DateTime RequestedDate { get; set; } = DateTime.Today.AddDays(7);
+        public string Message { get; set; } = "";
+    }
+}
+

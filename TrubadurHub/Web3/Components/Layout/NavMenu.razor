@@ -1,0 +1,109 @@
+﻿@using Microsoft.AspNetCore.Components.Authorization
+@inject HttpClient Http
+@inject NavigationManager Nav
+@implements IDisposable
+@inject Web3.State.CartState CartState
+
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        <nav class="navbar navbar-expand-lg sticky-top th-navbar">
+            <div class="container">
+                <a class="navbar-brand th-brand" href="/">
+                    <span class="th-brand-mark">🎸</span>
+                    <span class="th-brand-text">TrubadurHub</span>
+                </a>
+
+                <button class="navbar-toggler th-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="nav">
+                    <ul class="navbar-nav me-auto th-navlinks">
+                        <li class="nav-item"><a class="nav-link" href="/">Hem</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/calendar">Kalender</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/shop">Shop</a></li>
+
+                        <li class="nav-item">
+                            <a class="nav-link" href="/cart">
+                                Kundkorg
+                                @if (CartState.ItemCount > 0)
+                                {
+                                    <span class="badge rounded-pill th-badge ms-1">@CartState.ItemCount</span>
+                                }
+                            </a>
+                        </li>
+
+                        @if (auth.User.IsInRole("Admin"))
+                        {
+                            <li class="nav-item"><a class="nav-link" href="/admin">Admin</a></li>
+                        }
+                    </ul>
+
+                    <div class="th-userbox">
+                        <span class="th-username">@auth.User.Identity?.Name</span>
+
+                        <form method="post" action="/api/auth/logout-redirect?returnUrl=/">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm th-logout">Logga ut</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </Authorized>
+
+    <NotAuthorized>
+        <nav class="navbar navbar-expand-lg sticky-top th-navbar">
+            <div class="container">
+                <a class="navbar-brand th-brand" href="/">
+                    <span class="th-brand-mark">🎸</span>
+                    <span class="th-brand-text">TrubadurHub</span>
+                </a>
+
+                <button class="navbar-toggler th-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="nav">
+                    <ul class="navbar-nav me-auto th-navlinks">
+                        <li class="nav-item"><a class="nav-link" href="/">Hem</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/calendar">Kalender</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/shop">Shop</a></li>
+
+                        <li class="nav-item">
+                            <a class="nav-link" href="/cart">
+                                Kundkorg
+                                @if (CartState.ItemCount > 0)
+                                {
+                                    <span class="badge rounded-pill th-badge ms-1">@CartState.ItemCount</span>
+                                }
+                            </a>
+                        </li>
+
+                        <li class="nav-item"><a class="nav-link" href="/book">Boka</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/follow">Följ oss</a></li>
+                        <li class="nav-item"><a class="nav-link th-news" href="/news">Nyheter!</a></li>
+                    </ul>
+
+                    <!-- “GÖMD” ADMIN-LOGIN -->
+                    <a class="nav-link small text-muted opacity-50 admin-login-link" href="/login" title="Admin">•</a>
+                </div>
+            </div>
+        </nav>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        CartState.Changed += OnCartChanged;
+        await CartState.EnsureLoadedAsync();
+    }
+
+    private void OnCartChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => CartState.Changed -= OnCartChanged;
+}
+
+
+

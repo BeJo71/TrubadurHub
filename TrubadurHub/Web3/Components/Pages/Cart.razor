@@ -1,0 +1,45 @@
+﻿@page "/cart"
+@inject Web3.State.CartState CartState
+
+<h3>Kundkorg</h3>
+
+<a class="btn btn-primary mb-3" href="/shop">
+    Gå tillbaka till shopen
+</a>
+
+
+@if (!CartState.Lines.Any())
+{
+    <p>Din kundkorg är tom.</p>
+}
+else
+{
+    <ul class="list-group mb-3">
+        @foreach (var line in CartState.Lines)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>@line.Name</span>
+                <span>@(line.UnitPrice* line.Quantity):Kr</span>
+                <span>@line.Quantity</span>
+                <button class="btn btn-sm btn-outline-danger"
+                        @onclick="async () => await CartState.RemoveAsync(line.ProductId)">
+                    Ta bort
+                </button>
+            </li>
+        }
+    </ul>
+    <p><strong>Totalt: @CartState.Total:Kr</strong></p>
+}
+
+<a class="btn btn-success" href="/checkout">Till kassan</a>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await CartState.EnsureLoadedAsync();
+            StateHasChanged();
+        }
+    }
+}

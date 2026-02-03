@@ -1,0 +1,350 @@
+﻿@page "/admin/news"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@using System.Net.Http.Headers
+@using System.Net.Http.Json
+@inject Application.Interfaces.INewsRepository NewsRepo
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject IWebHostEnvironment Env
+
+<h3>Admin – Nyheter</h3>
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<div class="row">
+    <div class="col-md-7">
+        @if (items is null)
+        {
+            <p>Laddar...</p>
+        }
+        else if (items.Count == 0)
+        {
+            <p>Inga inlägg ännu.</p>
+        }
+        else
+        {
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Titel</th>
+                        <th>Status</th>
+                        <th>Datum</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var n in items)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-bold">@n.Title</div>
+                                <div class="text-muted small">@n.Slug</div>
+                            </td>
+                            <td>
+                                @if (n.IsPublished)
+                                {
+                                    <span class="badge text-bg-success">Publicerad</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-secondary">Utkast</span>
+                                }
+                            </td>
+                            <td class="text-muted">
+                                @n.PublishedUtc.ToLocalTime().ToString("yyyy-MM-dd")
+                            </td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => Edit(n.Id)">Redigera</button>
+                                <button class="btn btn-sm btn-outline-danger ms-2" @onclick="() => Delete(n.Id)">Ta bort</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="col-md-5">
+        <h5>@(model.Id is null ? "Nytt inlägg" : $"Redigera #{model.Id}")</h5>
+
+        <EditForm Model="model" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+
+            <div class="mb-2">
+                <label class="form-label">Titel</label>
+                <InputText class="form-control" @bind-Value="model.Title" />
+            </div>
+
+            <div class="mb-2 d-flex gap-2">
+                <div class="flex-grow-1">
+                    <label class="form-label">Slug</label>
+                    <InputText class="form-control" @bind-Value="model.Slug" />
+                </div>
+                <div class="d-flex align-items-end">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="GenerateSlug">
+                        Generera
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">Text</label>
+                <InputTextArea class="form-control" rows="6" @bind-Value="model.Body" />
+            </div>
+
+            <div class="form-check mb-3">
+                <InputCheckbox class="form-check-input" id="pub" @bind-Value="model.IsPublished" />
+                <label class="form-check-label" for="pub">Publicerad</label>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">Media (bild eller video)</label>
+                <InputFile OnChange="OnMediaSelected" />
+                <div class="text-muted small mt-1">
+                    Tillåtet: .jpg/.png/.webp samt .mp4/.webm
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(model.MediaUrl))
+            {
+                <div class="mb-3">
+                    <div class="text-muted small">Förhandsvisning</div>
+
+                    @if (model.MediaType == "video")
+                    {
+                        <video src="@model.MediaUrl" controls style="max-width:100%; border-radius:8px;"></video>
+                    }
+                    else
+                    {
+                        <img src="@model.MediaUrl" style="max-width:100%; border-radius:8px;" />
+                    }
+
+                    <div class="mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ClearMedia">
+                            Ta bort media
+                        </button>
+                    </div>
+                </div>
+            }
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-success">Spara</button>
+                <button type="button" class="btn btn-secondary" @onclick="New">Ny</button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private List<Domain.Models.NewsPosts>? items;
+    private string? error;
+    private NewsForm model = new();
+
+    protected override async Task OnInitializedAsync()
+        => await Reload();
+
+    private async Task Reload()
+    {
+        error = null;
+        try
+        {
+          
+            var list = await NewsRepo.ListAsync(includeUnpublished: true, CancellationToken.None);
+            items = list.OrderByDescending(x => x.Id).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task Save()
+    {
+        error = null;
+
+        try
+        {
+            if (string.IsNullOrWhiteSpace(model.Slug))
+                model.Slug = Slugify(model.Title);
+
+            if (model.Id is null)
+            {
+                var post = new Domain.Models.NewsPosts(
+                    title: model.Title,
+                    slug: model.Slug,
+                    body: model.Body ?? "",
+                    isPublished: model.IsPublished,
+                    mediaUrl: model.MediaUrl,
+                    mediaType: model.MediaType
+                );
+
+                // om du använder TouchPublished()-logik
+                post.TouchPublished();
+
+                await NewsRepo.AddAsync(post, CancellationToken.None);
+            }
+            else
+            {
+                var existing = await NewsRepo.GetByIdAsync(model.Id.Value, CancellationToken.None);
+                if (existing is null)
+                {
+                    error = "Hittade inte inlägget längre.";
+                    return;
+                }
+
+                existing.Update(
+                    title: model.Title,
+                    slug: model.Slug,
+                    body: model.Body ?? "",
+                    isPublished: model.IsPublished,
+                    mediaUrl: model.MediaUrl,
+                    mediaType: model.MediaType
+                );
+
+                existing.TouchPublished();
+
+                await NewsRepo.UpdateAsync(existing, CancellationToken.None);
+            }
+
+            model = new NewsForm();
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task Edit(int id)
+    {
+        error = null;
+
+        var post = await NewsRepo.GetByIdAsync(id, CancellationToken.None);
+        if (post is null) return;
+
+        model = new NewsForm
+        {
+            Id = post.Id,
+            Title = post.Title,
+            Slug = post.Slug,
+            Body = post.Body,
+            IsPublished = post.IsPublished,
+            MediaUrl = post.MediaUrl,
+            MediaType = post.MediaType
+        };
+    }
+
+    private async Task Delete(int id)
+    {
+        error = null;
+        try
+        {
+            await NewsRepo.DeleteAsync(id, CancellationToken.None);
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private void New()
+    {
+        error = null;
+        model = new NewsForm();
+    }
+
+    private void GenerateSlug()
+    {
+        model.Slug = Slugify(model.Title);
+    }
+
+    private void ClearMedia()
+    {
+        model.MediaUrl = null;
+        model.MediaType = null;
+    }
+
+    private async Task OnMediaSelected(InputFileChangeEventArgs e)
+    {
+        error = null;
+
+        try
+        {
+            var file = e.File;
+            if (file is null) return;
+
+            var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+            var imageExt = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            var videoExt = new[] { ".mp4", ".webm" };
+
+            string mediaType;
+            if (imageExt.Contains(ext)) mediaType = "image";
+            else if (videoExt.Contains(ext)) mediaType = "video";
+            else
+            {
+                error = "Otillåten filtyp. Tillåtet: .jpg/.png/.webp samt .mp4/.webm";
+                return;
+            }
+
+            // Spara under wwwroot/uploads/news
+            var dir = Path.Combine(Env.WebRootPath, "uploads", "news");
+            Directory.CreateDirectory(dir);
+
+            var fileName = $"{Guid.NewGuid():N}{ext}";
+            var path = Path.Combine(dir, fileName);
+
+            await using var stream = file.OpenReadStream(maxAllowedSize: 50_000_000);
+            await using var fs = File.Create(path);
+            await stream.CopyToAsync(fs);
+
+            model.MediaUrl = $"/uploads/news/{fileName}";
+            model.MediaType = mediaType;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+
+
+    private static string Slugify(string? s)
+    {
+        s ??= "";
+        s = s.Trim().ToLowerInvariant();
+
+        // enkla svenska tecken
+        s = s.Replace("å", "a").Replace("ä", "a").Replace("ö", "o");
+
+        // ersätt allt som inte är bokstav/siffra med -
+        var chars = s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray();
+        var slug = new string(chars);
+
+        while (slug.Contains("--")) slug = slug.Replace("--", "-");
+        slug = slug.Trim('-');
+
+        return string.IsNullOrWhiteSpace(slug) ? "nyhet" : slug;
+    }
+
+    private sealed class UploadResult
+    {
+        public string? url { get; set; }
+        public string? mediaType { get; set; }
+    }
+
+    private sealed class NewsForm
+    {
+        public int? Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Slug { get; set; } = "";
+        public string? Body { get; set; }
+        public bool IsPublished { get; set; }
+        public string? MediaUrl { get; set; }
+        public string? MediaType { get; set; }
+    }
+}
+

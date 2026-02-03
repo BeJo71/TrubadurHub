@@ -1,0 +1,91 @@
+﻿@page "/admin"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="page admin-page">
+    <header class="admin-header card">
+        <div class="admin-header-left">
+            <h1 class="admin-title">Admin</h1>
+            <p class="admin-subtitle">Hantera produkter, bokningar, spelningar och innehåll.</p>
+        </div>
+        <div class="admin-header-right">
+            @if (user is not null)
+            {
+                <span class="admin-user">
+                    Inloggad som <strong>@user.Identity!.Name</strong>
+                </span>
+            }
+        </div>
+    </header>
+
+    @if (user is null)
+    {
+        <div class="admin-loading card">
+            <div class="calendar-spinner" aria-hidden="true"></div>
+            <p class="mb-0">Laddar...</p>
+        </div>
+    }
+    else
+    {
+        <section class="admin-grid">
+            <a class="admin-tile card" href="/admin/products">
+                <div class="admin-tile-icon">🛒</div>
+                <div class="admin-tile-body">
+                    <div class="admin-tile-title">Produkter</div>
+                    <div class="admin-tile-desc">Skapa, redigera och hantera sortiment.</div>
+                </div>
+                <div class="admin-tile-arrow">→</div>
+            </a>
+
+            <a class="admin-tile card" href="/admin/bookings">
+                <div class="admin-tile-icon">📩</div>
+                <div class="admin-tile-body">
+                    <div class="admin-tile-title">Bokningsförfrågan</div>
+                    <div class="admin-tile-desc">Se inkomna bokningar och svara snabbt.</div>
+                </div>
+                <div class="admin-tile-arrow">→</div>
+            </a>
+
+            <a class="admin-tile card" href="/admin/gigs">
+                <div class="admin-tile-icon">📅</div>
+                <div class="admin-tile-body">
+                    <div class="admin-tile-title">Gigs</div>
+                    <div class="admin-tile-desc">Lägg upp och uppdatera spelningar.</div>
+                </div>
+                <div class="admin-tile-arrow">→</div>
+            </a>
+
+            <a class="admin-tile card" href="/admin/orders">
+                <div class="admin-tile-icon">📦</div>
+                <div class="admin-tile-body">
+                    <div class="admin-tile-title">Beställningar</div>
+                    <div class="admin-tile-desc">Översikt av ordrar och status.</div>
+                </div>
+                <div class="admin-tile-arrow">→</div>
+            </a>
+
+            <a class="admin-tile card" href="/admin/news">
+                <div class="admin-tile-icon">📰</div>
+                <div class="admin-tile-body">
+                    <div class="admin-tile-title">Nyheter</div>
+                    <div class="admin-tile-desc">Publicera uppdateringar på startsidan.</div>
+                </div>
+                <div class="admin-tile-arrow">→</div>
+            </a>
+        </section>
+    }
+</div>
+
+@code {
+    private ClaimsPrincipal? user;
+
+    protected override async Task OnInitializedAsync()
+    {
+        user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+    }
+}
+

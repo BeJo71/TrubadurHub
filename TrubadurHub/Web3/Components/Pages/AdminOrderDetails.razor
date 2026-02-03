@@ -1,0 +1,58 @@
+﻿ @page "/admin/orders/{Id:int}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject Application.Interfaces.IOrderRepository Orders
+
+<h3>Orderdetaljer</h3>
+
+@if (order is null)
+{
+    <p>Laddar...</p>
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <div><strong>Order:</strong> #@order.Id</div>
+            <div><strong>Datum:</strong> @order.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+            <div><strong>Kund:</strong> @order.CustomerName (@order.CustomerEmail)</div>
+            <div><strong>Adress:</strong> @order.ShippingAddress</div>
+            <div class="mt-2"><strong>Total:</strong> @order.Total.ToString("C")</div>
+        </div>
+    </div>
+
+    <h5>Rader</h5>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th>Produkt</th>
+                <th class="text-end">Pris</th>
+                <th class="text-end">Antal</th>
+                <th class="text-end">Rad</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var it in order.Items)
+            {
+                <tr>
+                    <td>@it.Name</td>
+                    <td class="text-end">@it.UnitPrice.ToString("C")</td>
+                    <td class="text-end">@it.Quantity</td>
+                    <td class="text-end">@((it.UnitPrice * it.Quantity).ToString("C"))</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <a class="btn btn-secondary" href="/admin/orders">Tillbaka</a>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Domain.Models.Order? order;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        order = await Orders.GetByIdAsync(Id, CancellationToken.None);
+    }
+}
+

@@ -1,0 +1,14 @@
+﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+
+<div class="page">
+    
+
+    <main class="content px-4">
+        <NavMenu />
+        @Body
+    </main>
+</div>

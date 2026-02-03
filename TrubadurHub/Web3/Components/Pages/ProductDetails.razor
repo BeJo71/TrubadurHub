@@ -1,0 +1,82 @@
+﻿@page "/product/{Slug}"
+@inject Application.Interfaces.IProductRepository Products
+@inject Web3.State.CartState CartState
+@inject NavigationManager Nav
+
+<h3>@product?.Name</h3>
+
+@if (product is null)
+{
+    <p>Laddar...</p>
+}
+else
+{
+    <p class="text-muted">@product.Description</p>
+    <p><strong>@product.Price.ToString("C")</strong></p>
+    <p class="text-muted">Lager: @product.Stock</p>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <div class="row g-2" style="max-width:420px">
+        <div class="col-6">
+            <label class="form-label">Storlek</label>
+            <select class="form-select" @bind="size">
+                @foreach (var s in Sizes)
+                {
+                    <option value="@s">@s</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-6">
+            <label class="form-label">Antal</label>
+            <input class="form-control" type="number" min="1" max="@product.Stock" @bind="qty" />
+        </div>
+    </div>
+
+    <button class="btn btn-primary mt-3"
+            disabled="@(product.Stock <= 0)"
+            @onclick="AddToCart">
+        Lägg i kundkorg
+    </button>
+
+    <a class="btn btn-link mt-3" href="/shop">Tillbaka</a>
+}
+
+@code {
+    [Parameter] public string? Slug { get; set; }
+
+    private Domain.Models.Product? product;
+    private string? error;
+    private int qty = 1;
+    private string size = "M";
+    private static readonly string[] Sizes = ["one size","XS", "S", "M", "L", "XL"];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CartState.EnsureLoadedAsync();
+        product = await Products.GetBySlugAsync(Slug!, CancellationToken.None);
+    }
+
+    private async Task AddToCart()
+    {
+        error = null;
+        if (product is null) return;
+
+        if (qty < 1) qty = 1;
+        if (qty > product.Stock)
+        {
+            error = "Du kan inte beställa fler än lagersaldo.";
+            return;
+        }
+
+       
+        await CartState.AddAsync(product.Id, $"{product.Name} ({size})", product.Price, qty);
+
+        Nav.NavigateTo("/cart");
+    }
+}
+

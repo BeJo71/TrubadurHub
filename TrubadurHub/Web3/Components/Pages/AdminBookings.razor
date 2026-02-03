@@ -1,0 +1,109 @@
+﻿@page "/admin/bookings"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject Application.Interfaces.IBookingRepository Bookings
+
+<h3>Admin – Bokningar</h3>
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<div class="form-check mb-2">
+    <InputCheckbox class="form-check-input" id="inc" @bind-Value="includeHandled" />
+    <label class="form-check-label" for="inc">Visa även hanterade</label>
+</div>
+
+<button class="btn btn-sm btn-outline-secondary mb-3" type="button" @onclick="Load">
+    Uppdatera
+</button>
+
+@if (items is null)
+{
+    <p>Laddar...</p>
+}
+else if (items.Count == 0)
+{
+    <p>Inga bokningar.</p>
+}
+else
+{
+    <div class="list-group">
+        @foreach (var b in items)
+        {
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="fw-bold">
+                            @b.ContactName
+                            @if (b.IsHandled)
+                            {
+                                <span class="badge text-bg-secondary ms-2">Hanterad</span>
+                            }
+                        </div>
+                        <div class="text-muted">@b.Email</div>
+                        <div class="text-muted">@b.RequestedDateUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+
+                        @if (!string.IsNullOrWhiteSpace(b.Message))
+                        {
+                            <div class="mt-2">@b.Message</div>
+                        }
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        @if (!b.IsHandled)
+                        {
+                            <button class="btn btn-sm btn-outline-success" type="button"
+                                    @onclick="() => MarkHandled(b.Id)">
+                                Markera hanterad
+                            </button>
+                        }
+
+                        <button class="btn btn-sm btn-outline-danger" type="button"
+                                @onclick="() => Delete(b.Id)">
+                            Ta bort
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Domain.Models.BookingRequest>? items;
+    private string? error;
+    private bool includeHandled;
+
+    protected override async Task OnInitializedAsync()
+        => await Load();
+
+    private async Task Load()
+    {
+        error = null;
+        try
+        {
+            var list = await Bookings.ListAsync(includeHandled, CancellationToken.None);
+            items = list.OrderByDescending(x => x.RequestedDateUtc).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task MarkHandled(int id)
+    {
+        error = null;
+        await Bookings.MarkHandledAsync(id, CancellationToken.None);
+        await Load();
+    }
+
+    private async Task Delete(int id)
+    {
+        error = null;
+        await Bookings.DeleteAsync(id, CancellationToken.None);
+        await Load();
+    }
+}
+

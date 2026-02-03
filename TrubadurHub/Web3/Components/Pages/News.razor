@@ -1,0 +1,91 @@
+﻿@page "/news"
+@inject Application.Interfaces.INewsRepository NewsRepo
+
+
+<header class="page-hero page-hero--news">
+    <h1 class="page-hero-title">Nyheter</h1>
+    <p class="page-hero-lead">
+        Uppdateringar, spelningar och annat kul.
+    </p>
+</header>
+
+<div class="page news-page">
+   
+
+    @if (items is null)
+    {
+        <div class="news-empty card">
+            <div class="calendar-spinner" aria-hidden="true"></div>
+            <p class="mb-0">Laddar...</p>
+        </div>
+    }
+    else if (items.Count == 0)
+    {
+        <div class="news-empty-wrap">
+            <div class="news-empty card">
+                <div class="news-empty-icon" aria-hidden="true">📰</div>
+                <p class="mb-1 fw-semibold">Inga nyheter ännu.</p>
+                <p class="mb-0 text-muted">
+                    Kika in snart igen så dyker det upp uppdateringar.
+                </p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="news-list">
+            @foreach (var n in items)
+            {
+                <a class="news-item card" href="@($"/news/{n.Slug}")">
+                    <div class="news-item-inner">
+                        @if (!string.IsNullOrWhiteSpace(n.MediaUrl))
+                        {
+                            <div class="news-media-thumb">
+                                @if (string.Equals(n.MediaType, "image", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <img src="@n.MediaUrl" alt="@n.Title" />
+                                }
+                                else if (string.Equals(n.MediaType, "video", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <video src="@n.MediaUrl" muted playsinline preload="metadata"></video>
+                                    <span class="news-video-badge">▶</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="news-media-thumb news-media-thumb--empty">
+                                <span aria-hidden="true">🎸</span>
+                            </div>
+                        }
+
+                        <div class="news-content">
+                            <div class="news-meta">
+                                <span class="news-date">@n.PublishedUtc.ToLocalTime().ToString("yyyy-MM-dd")</span>
+                            </div>
+
+                            <div class="news-headline">@n.Title</div>
+                            <div class="news-readmore">Läs mer →</div>
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Domain.Models.NewsPosts>? items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var list = await NewsRepo.ListAsync(includeUnpublished: false, CancellationToken.None);
+        items = list
+            .OrderByDescending(x => x.PublishedUtc)
+            .ToList();
+    }
+}
+
+
+
+
